@@ -1,0 +1,22 @@
+{
+  "name": "codexweb",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "repository": "https://github.com/Yaro-lu/CodexWeb",
+  "bugs": {
+    "url": "https://github.com/Yaro-lu/CodexWeb/issues"
+  },
+  "homepage": "https://github.com/Yaro-lu/CodexWeb",
+  "type": "module",
+  "scripts": {
+    "test": "bun test tests",
+    "build": "bun build public/embed.js --target=browser --minify --outfile=public/embed.bundle.js"
+  },
+  "dependencies": {
+    "dompurify": "^3.3.1",
+    "katex": "^0.16.22",
+    "marked": "^16.4.2",
+    "ws": "^8.18.3"
+  }
+}

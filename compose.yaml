@@ -1,0 +1,57 @@
+name: codexweb
+x-common: &common
+  restart: unless-stopped
+  user: "${CW_UID:?}:${CW_GID:?}"
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:uid=${CW_UID},gid=${CW_GID},mode=0700"]
+services:
+  chat:
+    <<: *common
+    build:
+      context: .
+      target: chat
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8899
+      HOME: /tmp
+      CODEX_WEBUI_EMBED: "true"
+      CODEX_WEBUI_APP_SERVER_SOCKET: "${CW_SOCKET:?}"
+      CODEX_WEBUI_ALLOWED_ROOTS: "${CW_ROOT:?}"
+      CODEX_WEBUI_CWD: "${CW_ROOT}"
+      CODEX_WEBUI_ATTACHMENTS_DIR: "${CW_DATA:?}/attachments"
+      CODEX_WEBUI_ACCESS_TOKEN_FILE: /run/chat-token
+      ALLOW_FULL_ACCESS: "${ALLOW_FULL_ACCESS:-false}"
+      BUN_RUNTIME_TRANSPILER_CACHE_PATH: /tmp/bun-cache
+    volumes:
+      - "${CW_SOCKET_DIR:?}:${CW_SOCKET_DIR}:ro"
+      - "${CW_ROOT}:${CW_ROOT}:ro"
+      - "${CW_DATA}/attachments:${CW_DATA}/attachments:rw"
+      - "${CW_DATA}/chat-token:/run/chat-token:ro"
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:8899/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      start_period: 10s
+      retries: 3
+  gateway:
+    <<: *common
+    build:
+      context: .
+      target: gateway
+    depends_on:
+      chat:
+        condition: service_healthy
+    environment:
+      PUBLIC_HOST: "${PUBLIC_HOST:?}"
+    volumes:
+      - "${CW_DATA}/device:/state"
+      - "${CW_DATA}/chat-token:/run/chat-token:ro"
+    ports: ["127.0.0.1:${CW_PORT:-18765}:8080"]
+    healthcheck:
+      test: ["CMD", "node", "/app/admin.mjs", "status"]
+      interval: 15s
+      timeout: 4s
+      retries: 3

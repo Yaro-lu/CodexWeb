@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Codex">
+  <meta name="referrer" content="no-referrer">
+  <title>Codex</title>
+  <link rel="manifest" href="app.webmanifest">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="mobile.css">
+  <script type="module" src="phone.js"></script>
+</head>
+<body data-mobile data-chat="chat.js" data-nonce="__CHALLENGE__">
+<section id="gate">
+ <div id="login">
+  <img src="icon.png" width="72" height="72" alt="">
+  <h1>Codex</h1>
+  <p id="notice" role="status">正在验证设备…</p>
+  <div id="install" hidden>
+    <p>1　用 Safari 打开当前页面</p>
+    <p>2　轻点分享，选择「添加到主屏幕」</p>
+    <p>3　从主屏幕打开 Codex，申请绑定</p>
+  </div>
+  <strong id="code" hidden></strong>
+  <p id="hint" hidden>请在原管理对话中发送上方核对码。<br>10 分钟内有效，批准后会自动进入。</p>
+  <button id="enroll" hidden>申请绑定此 iPhone</button>
+  <button id="reload" hidden>重新验证</button>
+ </div>
+</section>
+<main hidden id="chat" aria-label="Codex 对话">
+  <header>
+    <button id="conversations" class="conversation-toggle" aria-expanded="false" aria-controls="conversation-panel" title="打开对话列表">
+      <span class="chat-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h18M3 13h13M3 19h8"/></svg></span><span id="current-title">新对话</span><span aria-hidden="true">⌄</span>
+    </button>
+    <button id="quota" type="button" aria-haspopup="dialog">剩余额度</button>
+    <button id="new-chat" class="square" aria-label="新建对话" title="新建对话"><svg viewBox="0 0 24 24"><path d="M14 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-7M10 15l1-4 9-9 3 3-9 9z"/></svg></button>
+  </header>
+  <div class="model-row">
+    <select id="model" aria-label="模型" disabled><option>正在加载模型…</option></select>
+    <select id="effort" aria-label="思考强度" title="思考强度" disabled></select>
+    <select id="permission" aria-label="操作权限" title="操作权限" hidden disabled>
+      <option value="read-only">只读审批</option>
+      <option value="full-access">完全访问</option>
+    </select>
+  </div>
+  <div class="status-row"><span id="status" role="status" aria-live="polite">正在连接…</span><button id="retry" hidden>重连</button></div>
+  <section id="messages" aria-label="对话内容" tabindex="0">
+    <button id="older" hidden>加载更早的消息</button>
+    <div id="transcript"></div>
+    <div id="empty"><img src="icon.png" width="56" height="56" alt="Codex"><strong>今天想做点什么？</strong>
+    <button data-task="查看当前项目的改动，帮我总结进度和待办事项。">查看项目进度</button>
+    <button data-task="帮我排查这个错误，先分析原因并给出修复建议。">排查报错</button>
+    <button data-task="检查服务器的磁盘、内存和 CPU 使用情况，列出需要关注的问题。">检查服务器状态</button></div>
+    <div id="approval"></div>
+  </section>
+  <form id="composer">
+    <div id="attachments" aria-label="待发送附件" hidden></div>
+    <input id="attachment-input" type="file" multiple hidden>
+    <textarea id="prompt" rows="1" maxlength="32000" aria-label="消息" placeholder="给 Codex 分配任务…" disabled></textarea>
+    <div class="composer-actions"><button id="attach" type="button" aria-label="添加图片或文件" title="添加图片或文本文件；也可粘贴截图" disabled>＋ 附件</button><button type="button" id="latest" hidden>↓ 最新消息</button><button id="send" type="submit" disabled>发送 ↑</button></div>
+  </form>
+  <section id="conversation-panel" aria-label="对话列表" hidden>
+    <div class="list-toolbar"><button id="close" aria-label="关闭">×</button><input id="search" type="search" placeholder="搜索已加载的对话" aria-label="搜索对话"><button id="refresh" class="square" title="刷新对话列表" aria-label="刷新对话列表">↻</button></div>
+    <div id="conversation-list"></div><button id="more" hidden>加载更多对话</button>
+  <button id="clear-cache">清除本机聊天缓存</button><button id="logout">重新验证设备</button></section>
+  <dialog id="usage" aria-labelledby="usage-title">
+    <div class="usage-head"><strong id="usage-title">Codex 剩余额度</strong><button id="usage-close" aria-label="关闭">×</button></div>
+    <div id="windows"></div>
+    <div class="usage-head"><small id="usage-time" role="status"></small><button id="usage-refresh">刷新</button></div>
+  </dialog>
+</main>
+</body>
+</html>
