@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { serveImage } from './output.mjs';
 import { gzipSync, brotliCompressSync, constants } from "node:zlib";
 import { createHmac, randomBytes, createPublicKey, verify, createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -169,6 +170,7 @@ const app=http.createServer(async(req,res)=>{
     if(path.startsWith('/device/')) return await auth(req,res,path);
     if(!path.startsWith('/codex/')) return json(res,404);
     if(!s) return json(res,401);
+    if(req.method==='GET' && path==='/codex/api/output') return await serveImage(req,res);
     const upload=path==='/codex/api/attachments';
     if(req.method==='POST'){
       if(req.headers.origin!==origin || !(upload||['/codex/api/rpc','/codex/api/codex/respond'].includes(path))) return json(res,403);

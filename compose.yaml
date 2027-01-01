@@ -48,6 +48,8 @@ services:
       PUBLIC_HOST: "${PUBLIC_HOST:?}"
     volumes:
       - "${CW_DATA}/device:/state"
+      - "${CW_OUTPUTS:-${CW_DATA}/outputs}:/exports/data:ro"
+      - "${CW_VISUALS:-${CW_DATA}/visualizations}:/exports/visual:ro"
       - "${CW_DATA}/chat-token:/run/chat-token:ro"
     ports: ["127.0.0.1:${CW_PORT:-18765}:8080"]
     healthcheck:

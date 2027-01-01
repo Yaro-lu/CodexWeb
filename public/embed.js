@@ -1,5 +1,5 @@
-import DOMPurify from 'dompurify';
-import { agentMessageText, renderAssistantMarkdown } from './rendering.js';
+import { renderAssistant } from './assistant-images.js';
+import { agentMessageText } from './rendering.js';
 import { MAX_ATTACHMENTS, IMAGE_BYTES, TEXT_BYTES, ATTACHMENT_ACCEPT, attachmentKind, validAttachmentId, formatAttachmentText, parseAttachmentText } from './attachment-format.js';
 
 const $ = id => document.getElementById(id);
@@ -104,7 +104,14 @@ function rejectPending() {
   for (const p of state.pending.values()) { clearTimeout(p.timer); p.reject(new Error('连接中断，未自动重发；请核对对话记录。')); }
   state.pending.clear();
 }
+function phoneLocked() {
+  return mobile && document.body.dataset.chat && (document.hidden || document.body.dataset.locked);
+}
+export function resumeChat() {
+  if (!state.submitting || !state.ready) connect();
+}
 function connect() {
+  if (phoneLocked()) return;
   if (mobile) { state.ready = false; state.ws?.close(); rejectPending(); syncControls(); }
   clearTimeout(state.reconnect); state.events?.close();
   const url = api('./ws'); url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -113,7 +120,7 @@ function connect() {
   let opened = false;
   const timer = setTimeout(() => { if (!opened && state.ws === ws) { ws.close(); connectEvents(); } }, 5000);
   ws.onopen = () => { opened = true; clearTimeout(timer); };
-  ws.onmessage = event => { try { onMessage(JSON.parse(event.data)); } catch (error) { status(error.message, true); } };
+  ws.onmessage = event => { if (ws !== state.ws || state.transport !== 'ws') return; try { onMessage(JSON.parse(event.data)); } catch (error) { status(error.message, true); } };
   ws.onclose = () => {
     clearTimeout(timer); if (state.ws !== ws || state.transport === 'sse') return;
     state.ready = false; rejectPending(); syncControls(); status('连接中断，正在重连…');
@@ -122,11 +129,11 @@ function connect() {
   ws.onerror = () => {};
 }
 function connectEvents() {
-  if (state.transport === 'sse' && state.events) return;
+  if (phoneLocked() || (state.transport === 'sse' && state.events)) return;
   state.transport = 'sse';
   const events = new EventSource(api('./api/events')); state.events = events;
-  events.onmessage = event => { try { onMessage(JSON.parse(event.data)); } catch (error) { status(error.message, true); } };
-  events.onerror = () => { state.ready = false; syncControls(); status('连接中断，正在重连…'); $('retry').hidden = false; };
+  events.onmessage = event => { if (events !== state.events || state.transport !== 'sse') return; try { onMessage(JSON.parse(event.data)); } catch (error) { status(error.message, true); } };
+  events.onerror = () => { if (events !== state.events || state.transport !== 'sse') return; state.ready = false; syncControls(); status('连接中断，正在重连…'); $('retry').hidden = false; };
 }
 function onMessage(message) {
   if (message.type === 'rpc/result' || message.type === 'rpc/error') {
@@ -276,7 +283,7 @@ async function showPreview(id){
     const row=document.createElement('article');row.className='message '+(m.user?'user':'assistant');
     const body=document.createElement('div');body.className='body';
     if(m.user)body.textContent=m.text;
-    else body.innerHTML=DOMPurify.sanitize(renderAssistantMarkdown(m.text),{FORBID_TAGS:['img','iframe','style'],FORBID_ATTR:['style']});
+    else renderAssistant(body, m.text, id);
     row.append(body);pane.append(row);
   }
   if(!pane.childElementCount)return;
@@ -374,7 +381,7 @@ function renderMessages(scroll = false) {
       body.textContent = text;
       if (attachments.length) { const files = document.createElement('div'); files.className = 'message-attachments'; files.append(...attachments.map(file => attachmentElement(file))); body.append(files); }
     }
-    else body.innerHTML = DOMPurify.sanitize(renderAssistantMarkdown(text), { FORBID_TAGS: ['img', 'iframe', 'style'], FORBID_ATTR: ['style'] });
+    else renderAssistant(body, text, state.active?.id);
     article.append(role, body); fragment.append(article); state.messageNodes.set(item.id, { raw, type: item.type, node: article });
   }
   for (const id of state.messageNodes.keys()) if (!state.items.has(id)) state.messageNodes.delete(id);
@@ -508,6 +515,6 @@ if (mobile) {
   const apply = () => document.documentElement.dataset.theme = scheme.matches ? 'dark' : 'light';
   apply(); scheme.addEventListener('change', apply);
   window.addEventListener('online', () => { if (!state.ready) connect(); });
-  window.addEventListener('pageshow', event => { if (event.persisted) connect(); });
+  if (!document.body.dataset.chat) window.addEventListener('pageshow', event => { if (event.persisted) connect(); });
 } else theme();
 restoreDraft(); showPreview(state.preferences.active).catch(()=>{}); connect();

@@ -68,13 +68,14 @@ import socket,sys
 with socket.socket() as s: s.bind(("127.0.0.1",int(sys.argv[1])))
 PY
 fi
-mkdir -p "$data/device" "$data/attachments"
+mkdir -p "$data/device" "$data/attachments" "$data/outputs" "$data/visualizations"
 [[ -s $data/chat-token ]] || python3 - "$data/chat-token" <<'PY'
 import secrets,sys
 with open(sys.argv[1],"x") as f: f.write(secrets.token_hex(32))
 PY
 printf '%s\n' "PUBLIC_HOST=$host" "CW_PORT=$port" "CW_UID=$(id -u)" "CW_GID=$(id -g)" "CW_SOCKET=$socket" "CW_SOCKET_DIR=$dir" "CW_ROOT=$root" "CW_DATA=$data" > .env.new
 if [[ -f .env ]]; then
+  grep -E '^(CW_OUTPUTS|CW_VISUALS)=/' .env >>.env.new || true
   grep -E '^ALLOW_FULL_ACCESS=(true|false)$' .env >>.env.new || true
 fi
 mv .env.new .env

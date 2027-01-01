@@ -80,3 +80,14 @@ body[data-locked] #usage{visibility:hidden}
 #chat[data-preview] #status{color:var(--accent)}
 #chat[data-preview] #messages>:not(#preview){display:none!important}
 #preview small{display:block;text-align:center;color:var(--muted);font-size:12px}
+
+.body button.assistant-image{display:block;background:none;border:0;padding:0;margin:8px 0;max-width:100%;cursor:zoom-in}
+.assistant-image img{display:block;max-width:100%;max-height:45dvh;object-fit:contain;border-radius:8px}
+body[data-locked] .assistant-viewer{visibility:hidden}
+.assistant-viewer{padding:0;width:min(96vw,1100px);max-width:96vw;border:0;border-radius:14px;background:var(--bg);color:var(--text)}
+.assistant-viewer::backdrop{background:#000b}
+.assistant-viewer>div:first-child{display:flex;align-items:center;justify-content:space-between;padding:6px 16px}
+.assistant-viewer :is(button,a){font:inherit;line-height:44px;color:var(--accent);background:none;border:0}
+.assistant-viewer>div:last-child{overflow:auto;max-height:75dvh}
+.assistant-viewer img{display:block;margin:auto;max-width:100%;max-height:75dvh;cursor:zoom-in}
+.assistant-viewer.zoom img{max-width:none;max-height:none;cursor:zoom-out}

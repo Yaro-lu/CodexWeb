@@ -15,7 +15,9 @@ new ResizeObserver(scrollState).observe($('transcript'));
 $('latest').onclick = () => messages.scrollTop = messages.scrollHeight;
 function size() {
   const bottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 50;
-  document.body.style.height = (visualViewport?.height || innerHeight) + 'px';
+  const height=window.visualViewport?.height || innerHeight;
+  if(document.hidden || !height)return;
+  document.body.style.height = height + 'px';
   document.body.style.top = (visualViewport?.offsetTop || 0) + 'px';
   if (bottom) messages.scrollTop = messages.scrollHeight;
 }
@@ -60,8 +62,45 @@ async function post(path,body){
   return data;
 }
 let running=false,started=false,timer,locked=false;
+let generation=0, retryDelay=1000, resumeChat;
+function showRecovery(message){
+  document.body.dataset.locked='true';
+  for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
+  $('gate').hidden=false;
+  $('chat').hidden=true;
+  show(message,'reload');
+}
+function suspend(){
+  generation++;
+  running=false;
+  clearTimeout(timer);
+  showRecovery('正在恢复连接…');
+  timer=setTimeout(recoverIfVisible,1000);
+}
+function resume(){
+  if(document.hidden)return;
+  size();
+  requestAnimationFrame(size);
+  check();
+}
+function recoverIfVisible(){
+  if(!document.body.dataset.locked || locked || running)return;
+  if(document.hidden){
+    clearTimeout(timer);
+    timer=setTimeout(recoverIfVisible,1000);
+  }else resume();
+}
 async function check(enroll=false){
-  if(running||locked)return;
+  if(running||locked||document.hidden)return;
+  const attempt=++generation;
+  // Bound the entire attempt, including IndexedDB and signing after a screen lock.
+  const deadline=setTimeout(()=>{
+    if(attempt!==generation || locked)return;
+    generation++;
+    running=false;
+    showRecovery('恢复超时，正在重新连接…');
+    recoverIfVisible();
+  },20000);
   running=true;
   clearTimeout(timer);
   $('enroll').disabled=true;
@@ -69,6 +108,7 @@ async function check(enroll=false){
     const initial=document.body.dataset.nonce;
     delete document.body.dataset.nonce;
     const [pair,challenge]=await Promise.all([keys(),initial?{nonce:initial}:post('challenge',{})]);
+    if(attempt!==generation)return;
     const key=b64(await crypto.subtle.exportKey('spki',pair.publicKey));
     const prove=async nonce=>{
       const message=[location.origin,enroll?'enroll':'login',nonce].join('\n');
@@ -78,10 +118,10 @@ async function check(enroll=false){
     let result;
     try{result=await prove(challenge.nonce)}
     catch(error){
-      if(!initial)throw error;
+      if(!initial||attempt!==generation)throw error;
       result=await prove((await post('challenge',{})).nonce);
     }
-    if(locked)return;
+    if(locked||attempt!==generation||document.hidden)return;
     if(result.state!=='ok'){
       if(result.state!=='pending')localStorage.removeItem('codex-recent-v1');
       if(started){localStorage.removeItem('nas-codex-mobile-v1');document.body.dataset.signedOut='true';location.reload();return}
@@ -95,25 +135,36 @@ async function check(enroll=false){
       return;
     }
     if(!started){
-      $('chat').hidden=false;
-      $('gate').hidden=true;
       if(result.cacheKey){
         window.transcriptKey=crypto.subtle.importKey('raw',Uint8Array.from(atob(result.cacheKey),c=>c.charCodeAt(0)),{name:'AES-GCM'},false,['encrypt','decrypt']).catch(()=>null);
       }
-      await import('./'+document.body.dataset.chat);
+      const chat=await import('./'+document.body.dataset.chat);
+      if(attempt!==generation||document.hidden)return;
+      resumeChat=chat.resumeChat;
       started=true;
     }
+    if(document.body.dataset.locked){
+      delete document.body.dataset.locked;
+      resumeChat();
+    }
+    retryDelay=1000;
     $('gate').hidden=true;
-    if(!document.hidden) refreshUsage();
+    $('chat').hidden=false;
     delete document.body.dataset.locked;
+    refreshUsage();
     timer=setTimeout(()=>check(),120000);
   }catch{
-    document.body.dataset.locked='true';
-    $('gate').hidden=false;
-    $('chat').hidden=true;
-    show('无法完成验证，请检查网络并允许网站保存数据。','reload');
-    locked=true;
-  }finally{running=false;$('enroll').disabled=false}
+    if(locked||attempt!==generation||document.hidden)return;
+    showRecovery('暂时无法验证，正在自动重试。请检查网络并允许网站保存数据。');
+    timer=setTimeout(resume,retryDelay);
+    retryDelay=Math.min(15000,retryDelay*2);
+  }finally{
+    clearTimeout(deadline);
+    if(attempt===generation){
+      running=false;
+      $('enroll').disabled=false;
+    }
+  }
 }
 $('reload').onclick=()=>location.reload();
 $('enroll').onclick=()=>check(true);
@@ -127,12 +178,15 @@ if(!standalone){
   show('先添加到主屏幕，再绑定你的 iPhone。','install');
 }else{
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){document.body.dataset.locked='true';clearTimeout(timer)}
-    else check();
+    if(document.hidden)suspend();
+    else resume();
   });
-  window.addEventListener('pageshow',event=>{if(event.persisted)check()});
-  window.addEventListener('online',()=>check());
-  check();
+  window.addEventListener('pagehide',suspend);
+  window.addEventListener('pageshow',recoverIfVisible);
+  window.addEventListener('focus',recoverIfVisible);
+  document.addEventListener('resume',recoverIfVisible);
+  window.addEventListener('online',resume);
+  if(document.hidden)suspend();else check();
 }
 
 let reading=false,lastRead=0,lastAttempt=0;
