@@ -64,7 +64,7 @@ header svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8
 #install{text-align:left;font-size:15px;line-height:1.65}
 #code{display:block;font:600 25px/2 ui-monospace,monospace;letter-spacing:2px;user-select:all;-webkit-user-select:all;background:#598bdf18;border-radius:14px}
 #hint{font-size:14px;line-height:1.8}
-body[data-locked] #chat{visibility:hidden}
+body[data-locked="true"] #chat{visibility:hidden}
 #quota{flex:none;background:var(--soft);color:var(--accent);border-radius:22px;font-size:13px;font-weight:600;padding:0 12px;font-variant-numeric:tabular-nums}
 #quota.low{color:var(--error)}
 #usage{background:var(--bg);color:var(--text);width:min(360px,92vw);border:1px solid var(--line);border-radius:22px;padding:14px 20px;box-shadow:0 12px 44px #0002}

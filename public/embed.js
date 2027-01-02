@@ -24,9 +24,18 @@ function restoreDraft() {
   state.attachments = (state.preferences.attachments?.[draftKey()] || []).filter(file => validAttachmentId(file?.id)).slice(0, MAX_ATTACHMENTS); renderAttachments();
 }
 let lastPrompt, lastWidth;
-function syncControls() {
-  const blocked = !state.ready || state.syncFailed || state.submitting || state.booting || state.loading;
-  $('prompt').disabled = blocked;
+function previewing() {
+  return document.body.dataset.locked === 'preview';
+}
+export function syncControls() {
+  const pending = previewing();
+  const blocked = pending || !state.ready || state.syncFailed || state.submitting || state.booting || state.loading;
+  $('prompt').disabled = pending ? state.submitting || state.loading || state.booting : blocked;
+  if (mobile && document.body.dataset.chat) {
+    for (const selector of ['#chat header', '#approval', '#conversation-panel', '#attachments', '#retry']) {
+      document.querySelector(selector).inert = pending;
+    }
+  }
   if (mobile) {
     const prompt = $('prompt');
     if (prompt.value !== lastPrompt || prompt.clientWidth !== lastWidth) {
@@ -45,7 +54,7 @@ function syncControls() {
   $('new-chat').disabled = state.submitting || state.uploading;
   $('attach').disabled = blocked || state.uploading || state.busy || state.attachments.length >= MAX_ATTACHMENTS;
   $('conversations').disabled = state.submitting || state.uploading;
-  $('older').disabled = !state.ready || state.loading || state.loadingOlder;
+  $('older').disabled = pending || !state.ready || state.loading || state.loadingOlder;
   $('older').textContent = state.loadingOlder ? '正在加载…' : '加载更早的消息';
 }
 function attachmentElement(file, remove) {
@@ -64,7 +73,7 @@ function renderAttachments() {
   $('attachments').hidden = !state.attachments.length;
 }
 async function uploadFiles(files) {
-  if (state.uploading || state.submitting || state.loading || state.booting || !state.ready || state.busy) return;
+  if (previewing() || state.uploading || state.submitting || state.loading || state.booting || !state.ready || state.busy) return;
   if (files.length + state.attachments.length > MAX_ATTACHMENTS) { status('每条消息最多添加 5 个附件。', true); return; }
   for (const file of files) {
     const kind = attachmentKind(file.name);
@@ -106,6 +115,27 @@ function rejectPending() {
 }
 function phoneLocked() {
   return mobile && document.body.dataset.chat && (document.hidden || document.body.dataset.locked);
+}
+export function probeChat() {
+  const ws = state.ws;
+  if (!state.ready || state.syncFailed || state.booting || state.loading ||
+      state.transport !== 'ws' || ws?.readyState !== WebSocket.OPEN) return false;
+  return new Promise(resolve => {
+    function finish(alive) {
+      clearTimeout(timeout);
+      ws.removeEventListener('message', receive);
+      ws.removeEventListener('close', closed);
+      resolve(alive && state.ws === ws && state.ready && ws.readyState === WebSocket.OPEN);
+    }
+    function receive(event) {
+      if (event.data === '{"type":"pong"}') finish(true);
+    }
+    const closed = () => finish(false);
+    const timeout = setTimeout(closed, 1800);
+    ws.addEventListener('message', receive);
+    ws.addEventListener('close', closed);
+    try { ws.send(JSON.stringify({ type: 'ping' })); } catch { closed(); }
+  });
 }
 export function resumeChat() {
   if (!state.submitting || !state.ready) connect();
@@ -442,7 +472,7 @@ function renderApprovals() {
   }
 }
 async function send(event) {
-  event.preventDefault(); if (state.syncFailed || state.submitting || state.uploading || state.loading || state.booting || !state.ready) return;
+  event.preventDefault(); if (previewing() || state.syncFailed || state.submitting || state.uploading || state.loading || state.booting || !state.ready) return;
   if (state.busy) { try { await rpc('turn/interrupt', { threadId: state.active.id, turnId: state.busyTurn }); status('正在停止…'); } catch (error) { status(error.message, true); } return; }
   const text = $('prompt').value.trim(); if (!text && !state.attachments.length) return;
   const model = state.models.find(model => (model.model || model.id) === $('model').value);

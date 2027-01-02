@@ -62,7 +62,21 @@ async function post(path,body){
   return data;
 }
 let running=false,started=false,timer,locked=false;
-let generation=0, retryDelay=1000, resumeChat;
+let generation=0, retryDelay=1000, resumeChat, probeChat, syncControls;
+let verifiedAt=0;
+const renewAfter=120000;
+const reuseFor=5*60000-5000;
+
+function revealChat(){
+  delete document.body.dataset.locked;
+  $('gate').hidden=true;
+  $('chat').hidden=false;
+  syncControls();
+  retryDelay=1000;
+  refreshUsage();
+  timer=setTimeout(()=>check(),Math.max(0,verifiedAt+renewAfter-Date.now()));
+}
+
 function showRecovery(message){
   document.body.dataset.locked='true';
   for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
@@ -74,11 +88,16 @@ function suspend(){
   generation++;
   running=false;
   clearTimeout(timer);
-  showRecovery('正在恢复连接…');
+  document.body.dataset.locked='true';
+  for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
   timer=setTimeout(recoverIfVisible,1000);
 }
 function resume(){
   if(document.hidden)return;
+  if(started && document.body.dataset.locked && $('gate').hidden){
+    document.body.dataset.locked='preview';
+    syncControls();
+  }
   size();
   requestAnimationFrame(size);
   check();
@@ -105,6 +124,15 @@ async function check(enroll=false){
   clearTimeout(timer);
   $('enroll').disabled=true;
   try{
+    const age=Date.now()-verifiedAt;
+    if(started && document.body.dataset.locked && age>=0 && age<reuseFor){
+      const alive=await probeChat();
+      if(attempt!==generation || document.hidden || locked)return;
+      if(alive && Date.now()-verifiedAt<reuseFor){
+        revealChat();
+        return;
+      }
+    }
     const initial=document.body.dataset.nonce;
     delete document.body.dataset.nonce;
     const [pair,challenge]=await Promise.all([keys(),initial?{nonce:initial}:post('challenge',{})]);
@@ -115,6 +143,7 @@ async function check(enroll=false){
       const signature=b64(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},pair.privateKey,new TextEncoder().encode(message)));
       return post('verify',{key,nonce,signature,enroll});
     };
+    const verificationStart=Date.now();
     let result;
     try{result=await prove(challenge.nonce)}
     catch(error){
@@ -123,6 +152,7 @@ async function check(enroll=false){
     }
     if(locked||attempt!==generation||document.hidden)return;
     if(result.state!=='ok'){
+      document.body.dataset.locked='true';
       if(result.state!=='pending')localStorage.removeItem('codex-recent-v1');
       if(started){localStorage.removeItem('nas-codex-mobile-v1');document.body.dataset.signedOut='true';location.reload();return}
       if(result.state==='pending'){
@@ -134,12 +164,15 @@ async function check(enroll=false){
       }else show('此入口已绑定其他设备，请先在管理端解除绑定。','reload');
       return;
     }
+    verifiedAt=verificationStart;
     if(!started){
       if(result.cacheKey){
         window.transcriptKey=crypto.subtle.importKey('raw',Uint8Array.from(atob(result.cacheKey),c=>c.charCodeAt(0)),{name:'AES-GCM'},false,['encrypt','decrypt']).catch(()=>null);
       }
       const chat=await import('./'+document.body.dataset.chat);
       if(attempt!==generation||document.hidden)return;
+      syncControls=chat.syncControls;
+      probeChat=chat.probeChat;
       resumeChat=chat.resumeChat;
       started=true;
     }
@@ -147,14 +180,10 @@ async function check(enroll=false){
       delete document.body.dataset.locked;
       resumeChat();
     }
-    retryDelay=1000;
-    $('gate').hidden=true;
-    $('chat').hidden=false;
-    delete document.body.dataset.locked;
-    refreshUsage();
-    timer=setTimeout(()=>check(),120000);
+    revealChat();
   }catch{
     if(locked||attempt!==generation||document.hidden)return;
+    verifiedAt=0;
     showRecovery('暂时无法验证，正在自动重试。请检查网络并允许网站保存数据。');
     timer=setTimeout(resume,retryDelay);
     retryDelay=Math.min(15000,retryDelay*2);
